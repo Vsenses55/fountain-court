@@ -717,11 +717,11 @@ const pAttr = new THREE.BufferAttribute(pP, 4).setUsage(THREE.DynamicDrawUsage);
 partGeo.setAttribute('aA', aAttr); partGeo.setAttribute('aV', vAttr); partGeo.setAttribute('aP', pAttr);
 const partMat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  uniforms: Object.assign({ uMotes: { value: 1 } }, shared),
+  uniforms: Object.assign({ uMotes: { value: 1 }, uView: { value: 0 } }, shared),
   vertexShader: `
     ${WRAP_GLSL}
     ${SHOW_GLSL}
-    uniform float uScale, uTime, uMotes;
+    uniform float uScale, uTime, uMotes, uView;
     attribute vec4 aA, aV, aP;
     varying vec3 vC; varying float vA;
     void main(){
@@ -733,8 +733,9 @@ const partMat = new THREE.ShaderMaterial({
       float d = S - uCamS;
       vec4 mv = modelViewMatrix * vec4(pathPos(d, across, up), 1.0);
       gl_Position = projectionMatrix * mv;
-      float size = mix(0.042, 0.045, spark) * 2.0 * uScale / max(-mv.z, 0.05);
-      gl_PointSize = clamp(size, 1.8, 16.0);
+      // finer in the far view: smaller motes, and a much lower cap so the ones passing near the camera stay fine
+      float size = mix(0.042, 0.045, spark) * 2.0 * uScale / max(-mv.z, 0.05) * mix(1.0, 0.55, uView);
+      gl_PointSize = clamp(size, mix(1.8, 1.4, uView), mix(16.0, 5.5, uView));
       float lt = age / life;
       vA = clamp(size / 1.8, 0.35, 1.0) * smoothstep(0.0, 0.06, lt) * (1.0 - smoothstep(0.5, 1.0, lt));
       vA *= endFade(-d, 20.0) * mix(uMotes, 1.0, spark);
@@ -1268,6 +1269,7 @@ function frame() {
   shared.uNear.value = THREE.MathUtils.lerp(NEAR, 14, v);
   shared.uBackW.value = THREE.MathUtils.lerp(0.5, 6, v);
   mistMat.uniforms.uView.value = v;
+  partMat.uniforms.uView.value = v;
   updateParticles(dt, t);
 
   if (audio && audio.on) audio.lp.frequency.setTargetAtTime(600 + b * 500 + sp * 120, audio.ctx.currentTime, 0.5);
