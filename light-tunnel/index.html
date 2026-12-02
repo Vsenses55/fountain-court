@@ -1206,11 +1206,12 @@ addEventListener('resize', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Avatar — your Avaturn model, walking the route. It came with an idle animation only, so the walk is
-// procedural: the idle plays underneath and legs, knees, arms, hips and spine are layered on top,
-// with stride and cadence following the speed (Stop = idle, Fast = jog).
+// Avatar — your Avaturn model, walking the route. Motion comes from Mixamo clips (a walk and a jog,
+// retargeted to this skeleton ahead of time into avatar-anims.json) blended with the model's own idle:
+// Stop = idle, Slow / Medium = walk, Fast = jog. Walk and jog share one stride counter so they blend in step.
 // ---------------------------------------------------------------------------
-const AV = { root: new THREE.Group(), ready: false, mixer: null, bones: {}, anim: {}, neutral: {}, hipsPos: null, hipsBind: null, phase: 0, w: 0, run: 0, legRoll: null, spineRoll: null, chestRoll: null };
+const AV = { root: new THREE.Group(), ready: false, mixer: null, bones: {}, anim: {}, hipsPos: null, hipsBind: null,
+  idle: null, gaits: {}, gait: 0, w: 0, run: 0, legRoll: null, spineRoll: null, chestRoll: null };
 AV.root.visible = false;
 scene.add(AV.root);
 // lights only touch the avatar (everything else is self-lit shaders): coloured by the arches beside you
@@ -1220,10 +1221,26 @@ const avRim = new THREE.DirectionalLight(0xffffff, 0.9);
 avL.position.set(-R + 0.4, 2.4, -0.6); avR.position.set(R - 0.4, 2.4, -0.6);
 avRim.position.set(0, 4, -3); avRim.target = AV.root;
 scene.add(avHemi, avL, avR, avRim);
-const WALK_BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'RightShoulder',
-  'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase',
-  'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm', 'LeftHand', 'RightHand'];
-new GLTFLoader().load('avatar.glb', g => {
+
+// rebuild a baked clip (quaternions per bone per frame, plus hip height) as a looping AnimationClip
+function makeClip(d, hipsBind) {
+  const n = d.frames, nb = d.bones.length, times = new Float32Array(n + 1);
+  for (let k = 0; k <= n; k++) times[k] = k / d.fps;
+  const tracks = d.bones.map((b, bi) => {
+    const v = new Float32Array((n + 1) * 4);
+    for (let k = 0; k <= n; k++) { const src = ((k % n) * nb + bi) * 4; v[k * 4] = d.q[src]; v[k * 4 + 1] = d.q[src + 1]; v[k * 4 + 2] = d.q[src + 2]; v[k * 4 + 3] = d.q[src + 3]; }
+    return new THREE.QuaternionKeyframeTrack(b + '.quaternion', times, v);
+  });
+  const hp = new Float32Array((n + 1) * 3);
+  for (let k = 0; k <= n; k++) { hp[k * 3] = hipsBind.x; hp[k * 3 + 1] = d.hipsY[k % n]; hp[k * 3 + 2] = hipsBind.z; }
+  tracks.push(new THREE.VectorKeyframeTrack('Hips.position', times, hp));
+  return new THREE.AnimationClip(d.name, n / d.fps, tracks);
+}
+
+Promise.all([
+  new GLTFLoader().loadAsync('avatar.glb'),
+  fetch('avatar-anims.json').then(r => r.ok ? r.json() : null).catch(() => null),
+]).then(([g, anims]) => {
   const m = g.scene;
   m.rotation.y = Math.PI;                      // face down the tunnel
   m.traverse(o => {
@@ -1231,41 +1248,23 @@ new GLTFLoader().load('avatar.glb', g => {
     if (o.isBone) AV.bones[o.name] = o;
   });
   AV.root.add(m);
-  buildNeutral(m);
-  WALK_BONES.forEach(n => { if (AV.bones[n]) AV.anim[n] = AV.bones[n].quaternion.clone(); });
+  for (const n in AV.bones) AV.anim[n] = AV.bones[n].quaternion.clone();
   AV.hipsBind = AV.bones.Hips.position.clone(); AV.hipsPos = AV.hipsBind.clone();
   AV.mixer = new THREE.AnimationMixer(m);
-  if (g.animations[0]) AV.mixer.clipAction(g.animations[0]).play();
+  if (g.animations[0]) AV.idle = AV.mixer.clipAction(g.animations[0]).play();
+  if (anims) for (const k of ['walk', 'jog']) {
+    const d = anims[k]; if (!d) continue;
+    const clip = makeClip(d, AV.hipsBind), act = AV.mixer.clipAction(clip);
+    act.play(); act.timeScale = 0; act.setEffectiveWeight(0);
+    const dur = d.frames / d.fps;
+    // natural cadence (strides per second) and stride length, from the clip itself
+    AV.gaits[k] = { act, dur, cycles: d.cycles, speed: d.speed, cadence: d.cycles / dur, stride: d.speed * dur / d.cycles };
+  } else console.warn('Walk animations could not be loaded — the avatar will idle');
   AV.ready = true;
-}, undefined, err => console.warn('Avatar could not be loaded', err));
+}).catch(err => console.warn('Avatar could not be loaded', err));
 
 const _pq = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _ax = new THREE.Vector3();
-const _wa = new THREE.Vector3(), _wb = new THREE.Vector3(), _wq = new THREE.Quaternion(), _pi = new THREE.Quaternion();
-// turn a bone so the segment to its child points along dir (avatar space)
-function aim(name, child, dir) {
-  const b = AV.bones[name], c = AV.bones[child]; if (!b || !c) return;
-  b.getWorldPosition(_wa); c.getWorldPosition(_wb);
-  _wq.setFromUnitVectors(_wb.sub(_wa).normalize(), _ax.copy(dir).normalize());
-  b.parent.getWorldQuaternion(_pq); _pi.copy(_pq).invert();
-  b.quaternion.premultiply(_pi.multiply(_wq).multiply(_pq));
-}
-// a clean, symmetric posture for walking, built from the model's bind pose (a T-pose):
-// spine and head stacked straight up, legs straight under the hips, arms lowered to the sides
-function buildNeutral(m) {
-  const bind = {};
-  WALK_BONES.forEach(n => { if (AV.bones[n]) bind[n] = AV.bones[n].quaternion.clone(); });
-  m.updateMatrixWorld(true);
-  const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  aim('Hips', 'Spine', V(0, 1, 0)); aim('Spine', 'Spine1', V(0, 1, 0)); aim('Spine1', 'Spine2', V(0, 1, 0));
-  aim('Spine2', 'Neck', V(0, 1, 0)); aim('Neck', 'Head', V(0, 1, -0.06));
-  aim('LeftUpLeg', 'LeftLeg', V(-0.03, -1, 0));  aim('RightUpLeg', 'RightLeg', V(0.03, -1, 0));
-  aim('LeftLeg', 'LeftFoot', V(0, -1, 0.02));    aim('RightLeg', 'RightFoot', V(0, -1, 0.02));
-  aim('LeftArm', 'LeftForeArm', V(-0.2, -1, 0.04));  aim('RightArm', 'RightForeArm', V(0.2, -1, 0.04));
-  aim('LeftForeArm', 'LeftHand', V(-0.1, -1, -0.16)); aim('RightForeArm', 'RightHand', V(0.1, -1, -0.16));
-  aim('LeftHand', 'LeftHandMiddle1', V(-0.06, -1, -0.12)); aim('RightHand', 'RightHandMiddle1', V(0.06, -1, -0.12));
-  WALK_BONES.forEach(n => { if (AV.bones[n]) { AV.neutral[n] = AV.bones[n].quaternion.clone(); AV.bones[n].quaternion.copy(bind[n]); } });
-}
-const AX_RIGHT = new THREE.Vector3(1, 0, 0), AX_UP = new THREE.Vector3(0, 1, 0), AX_BACK = new THREE.Vector3(0, 0, 1);
+const AX_UP = new THREE.Vector3(0, 1, 0), AX_BACK = new THREE.Vector3(0, 0, 1);
 // rotate a bone about an axis given in the avatar's space (works whatever the rig's bone axes are)
 function turn(name, axis, angle) {
   const b = AV.bones[name]; if (!b || !angle) return;
@@ -1274,74 +1273,53 @@ function turn(name, axis, angle) {
   b.quaternion.premultiply(_rq);
 }
 const _fa = new THREE.Vector3(), _fb = new THREE.Vector3(), _fc = new THREE.Vector3();
-function straightenFoot(foot, toe, w) {
-  const f = AV.bones[foot], tb = AV.bones[toe]; if (!f || !tb || w < 0.01) return;
-  f.getWorldPosition(_fa); tb.getWorldPosition(_fb); _fb.sub(_fa);
-  if (_fb.x * _fb.x + _fb.z * _fb.z < 1e-6) return;
-  const yaw = Math.atan2(_fb.x, -_fb.z);       // + = toes turned to the avatar's right (forward is -z)
-  turn(foot, AX_UP, yaw * w);
-}
+const frac = x => x - Math.floor(x);
 function updateAvatar(dt, speed) {
   if (!AV.ready) return;
-  // undo last frame's walk offsets by restoring the clip's own pose. (Not the bind pose: the mixer skips
-  // writing a bone whose animated value hasn't changed, and the bind pose is a T-pose — arms straight out.)
+  // restore the clean animated pose before the mixer runs: it skips writing values that haven't changed,
+  // so last frame's posture corrections would otherwise linger
   for (const n in AV.anim) AV.bones[n].quaternion.copy(AV.anim[n]);
   AV.bones.Hips.position.copy(AV.hipsPos);
+
+  const sp = Math.abs(speed), W = AV.gaits.walk, J = AV.gaits.jog;
+  AV.w += (THREE.MathUtils.clamp(sp / 0.45, 0, 1) - AV.w) * (1 - Math.exp(-4 * dt));
+  AV.run += (THREE.MathUtils.smoothstep(sp, 1.7, 2.6) - AV.run) * (1 - Math.exp(-3 * dt));
+  const w = AV.w * AV.w * (3 - 2 * AV.w), rf = AV.run;
+  if (W && J) {
+    // cadence follows speed, but only partly (a fully sped-up walk looks frantic; a touch of slide reads better)
+    const cad = g => g.cadence * Math.pow(Math.max(sp, 0.05) / g.speed, 0.6);
+    const rate = THREE.MathUtils.lerp(cad(W), cad(J), rf);
+    AV.gait += Math.sign(speed || 1) * rate * dt * Math.min(1, sp / 0.25);
+    W.act.time = frac(AV.gait / W.cycles) * W.dur;
+    J.act.time = frac(AV.gait / J.cycles) * J.dur;
+    W.act.setEffectiveWeight(w * (1 - rf));
+    J.act.setEffectiveWeight(w * rf);
+    if (AV.idle) AV.idle.setEffectiveWeight(1 - w);
+  }
   AV.mixer.update(dt);
   for (const n in AV.anim) AV.anim[n].copy(AV.bones[n].quaternion);
   AV.hipsPos.copy(AV.bones.Hips.position);
-  const sp = Math.abs(speed);
-  AV.w += (THREE.MathUtils.clamp(sp / 0.5, 0, 1) - AV.w) * (1 - Math.exp(-4 * dt));
-  // walking moves from the clean neutral posture; standing still eases back into the relaxed idle
-  const nw = AV.w * AV.w * (3 - 2 * AV.w);
-  for (const n in AV.neutral) AV.bones[n].quaternion.slerp(AV.neutral[n], nw);
-  AV.bones.Hips.position.x += (AV.hipsBind.x - AV.bones.Hips.position.x) * nw;
-  AV.bones.Hips.position.z += (AV.hipsBind.z - AV.bones.Hips.position.z) * nw;
-  AV.run += (THREE.MathUtils.smoothstep(sp, 1.9, 3.0) - AV.run) * (1 - Math.exp(-3 * dt));
-  const stride = 1.35 + 0.45 * AV.run;          // metres per full cycle (two steps)
-  AV.phase += Math.sign(speed || 1) * sp / stride * Math.PI * 2 * dt;
-  const p = AV.phase, w = AV.w, rf = AV.run, sn = Math.sin(p), cs = Math.cos(p);
-  // legs: thigh swing, knee bend on the swing-through, foot kept roughly level
-  const thigh = (0.42 + 0.3 * rf) * sn * w;
-  const kneeL = -(0.08 + (0.62 + 0.7 * rf) * Math.max(0, cs)) * w, kneeR = -(0.08 + (0.62 + 0.7 * rf) * Math.max(0, -cs)) * w;
-  turn('LeftUpLeg', AX_RIGHT, thigh);  turn('RightUpLeg', AX_RIGHT, -thigh);
-  turn('LeftLeg', AX_RIGHT, kneeL);    turn('RightLeg', AX_RIGHT, kneeR);
-  turn('LeftFoot', AX_RIGHT, -(thigh + kneeL) * 0.55); turn('RightFoot', AX_RIGHT, -(-thigh + kneeR) * 0.55);
-  // arms swing against the legs; elbows bend more when running
-  const arm = (0.32 + 0.35 * rf) * sn * w;
-  turn('LeftArm', AX_RIGHT, -arm);     turn('RightArm', AX_RIGHT, arm);
-  turn('LeftForeArm', AX_RIGHT, (0.12 + 0.9 * rf) * w); turn('RightForeArm', AX_RIGHT, (0.12 + 0.9 * rf) * w);
-  // hips turn with the stride, chest counter-turns, lean into a run
-  turn('Hips', AX_UP, 0.05 * sn * w);
-  turn('Spine1', AX_UP, -0.08 * sn * w);
-  turn('Spine', AX_RIGHT, -(0.04 + 0.16 * rf) * w);
-  // stance: the idle clip leans the hips out over the right leg; angle both legs so the feet sit
-  // centred under the body (feet counter-rotate to stay flat). Smoothed, so the idle's sway survives.
-  {
+
+  // idle posture: the model's idle leans the hips out over the right leg; centre the feet under the body,
+  // straighten the counter-lean and level the shoulders. Fades out as the walk takes over (it has good posture).
+  const iw = 1 - w;
+  if (iw > 0.01) {
     const B = AV.bones;
     B.Hips.getWorldPosition(_fa); B.LeftFoot.getWorldPosition(_fb); B.RightFoot.getWorldPosition(_fc);
     _fb.add(_fc).multiplyScalar(0.5);
     const target = Math.atan2(_fa.x - _fb.x, Math.max(0.5, _fa.y - _fb.y));
     AV.legRoll = AV.legRoll === null ? target : AV.legRoll + (target - AV.legRoll) * (1 - Math.exp(-2 * dt));
-    turn('LeftUpLeg', AX_BACK, AV.legRoll); turn('RightUpLeg', AX_BACK, AV.legRoll);
-    turn('LeftFoot', AX_BACK, -AV.legRoll); turn('RightFoot', AX_BACK, -AV.legRoll);
-    // and take most of the counter-lean out of the spine so the chest and head sit over the hips
+    turn('LeftUpLeg', AX_BACK, AV.legRoll * iw); turn('RightUpLeg', AX_BACK, AV.legRoll * iw);
+    turn('LeftFoot', AX_BACK, -AV.legRoll * iw); turn('RightFoot', AX_BACK, -AV.legRoll * iw);
     B.Hips.getWorldPosition(_fa); B.Neck.getWorldPosition(_fb);
     const lean = Math.atan2(_fb.x - _fa.x, Math.max(0.2, _fb.y - _fa.y));
     AV.spineRoll = AV.spineRoll === null ? lean : AV.spineRoll + (lean - AV.spineRoll) * (1 - Math.exp(-2 * dt));
-    turn('Spine', AX_BACK, AV.spineRoll * 0.75);
-    // level the shoulders again at the upper spine
+    turn('Spine', AX_BACK, AV.spineRoll * 0.75 * iw);
     B.LeftArm.getWorldPosition(_fb); B.RightArm.getWorldPosition(_fc);
-    const tilt = Math.atan2(_fc.y - _fb.y, _fc.x - _fb.x);     // − = right shoulder lower
+    const tilt = Math.atan2(_fc.y - _fb.y, _fc.x - _fb.x);
     AV.chestRoll = AV.chestRoll === null ? tilt : AV.chestRoll + (tilt - AV.chestRoll) * (1 - Math.exp(-2 * dt));
-    turn('Spine2', AX_BACK, -AV.chestRoll * 0.8);
+    turn('Spine2', AX_BACK, -AV.chestRoll * 0.8 * iw);
   }
-  // feet: the idle stance turns them out; while walking, turn each foot so the toes point down the path
-  straightenFoot('LeftFoot', 'LeftToeBase', w);
-  straightenFoot('RightFoot', 'RightToeBase', w);
-  // bob: lowest at each footfall, highest as the legs pass
-  const bobA = (0.022 + 0.035 * rf) * w;
-  AV.root.position.y = bobA * (0.5 + 0.5 * Math.cos(2 * p)) - bobA;
 }
 
 // ---------------------------------------------------------------------------
