@@ -36,7 +36,7 @@ An endless tunnel of LED arches on the same backdrop, with the same bloom, mist 
 - **Show**: 8 light shows (Color Wash, Chase, Arc Sweep, Spiral, Twinkle, Heartbeat, Split, Rainbow Road); **Loop** repeats the current one
 - **Light**: LED palettes (the default "Tunnel" palette is sampled from the reference video)
 - **Speed**: Stop / Slow / Medium / Fast. You can also scroll, use W / S or ↑ / ↓, or press Space to stop
-- **View**: Inside (glide through the arches) or Afar (third person: follow the route from just above and behind; drag to adjust the angle)
+- **View**: Inside (glide through the arches), Walk (third person: follow your avatar from just behind; drag to swing around and see the front, Stop to stand idle, Fast to jog), or Afar (follow the route from high above and behind; drag to adjust the angle)
 - **Sparks**: motes that drift off the arches in the colour of the LED they came from
 - **Mist** / **Sound**: haze and an ambient pad that changes chord with each show
 - **Music**: sync the show to a track. **Tab** captures a shared browser tab's audio (YouTube, SoundCloud…; desktop Chrome / Edge, tick "Share tab audio"), **File** plays an audio file (or drag one onto the page). **✕** stops syncing. In File mode a player appears above the dock: play / pause (P), scrubber, repeat, and volume / mute (M).
@@ -62,6 +62,7 @@ Three big, bushy procedural trees at night (curved tapering limbs, bark, and abo
 ```
 index.html               Fountain Court (site home)
 light-tunnel/index.html  Light Tunnel
+light-tunnel/avatar.glb  the walking avatar (Avaturn model, loaded by the Walk view)
 projection-grove/index.html  Projection Grove
 .nojekyll                tells GitHub Pages to serve the files as-is
 ```
