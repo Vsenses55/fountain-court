@@ -328,19 +328,19 @@ const SHOW_GLSL = `
     return mix(uPal[a], uPal[b], f);
   }
   float pulse(float x, float w){ x = fract(x); return pow(max(0.0, 1.0 - abs(x - 0.5) / w), 1.5); }
-  // darkness: clusters of arches switched off drifting along the tunnel, and some arches lit only in part
+  // darkness within each arch: a smooth field running along the arch and flowing gently from arch to arch,
+  // so every arch has a lit stretch that fades to near zero along the rest, and neighbours share the shape
   uniform float uGap, uGapT;
-  float vn(float x){ float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h11(i * 1.37 + 3.1), h11((i + 1.0) * 1.37 + 3.1), f); }
+  float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float vn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
   float gapMask(float k, float u){
     if (uGap < 0.001) return 1.0;
     float t = uGapT;
-    float n = vn(k * 0.21 + t * 0.18) * 0.65 + vn(k * 0.63 - t * 0.31 + 17.0) * 0.35;
-    float g = uGap * (0.8 + 0.2 * sin(t * 0.11));
-    float on = smoothstep(g - 0.06, g + 0.06, n);
-    float slot = floor(t * 0.35 + h11(k * 3.7) * 4.0);                 // each arch re-picks every few seconds
-    float partial = step(1.0 - uGap * 0.55, h11(k * 7.31 + slot * 1.93));
-    float seg = smoothstep(0.42, 0.55, vn(u * 2.6 + k * 3.1 + slot * 5.7)); // a leg, the crown, one side…
-    on *= mix(1.0, seg, partial);
+    float n = vn2(vec2(u * 2.4 + t * 0.06, k * 0.08 - t * 0.2)) * 0.7
+            + vn2(vec2(u * 5.2 - t * 0.09, k * 0.19 + t * 0.12 + 9.0)) * 0.3;
+    float g = uGap * (0.85 + 0.15 * sin(t * 0.11));
+    float on = smoothstep(g - 0.16, g + 0.16, n);                        // soft fades along the arch
     return 0.012 + 0.988 * on;                                          // "off" = near zero, not gone
   }
 
