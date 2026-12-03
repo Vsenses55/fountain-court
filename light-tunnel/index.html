@@ -143,7 +143,7 @@
   <div class="group">
     <span class="tag">Show</span>
     <select id="seqSelect" aria-label="Sequence"></select>
-    <button id="loopBtn" title="Repeat the current show instead of moving on">Loop</button>
+    <button id="loopBtn" class="on" title="Repeat the current show instead of moving on">Loop</button>
   </div>
   <div class="group">
     <span class="tag">Light</span>
@@ -151,20 +151,16 @@
   </div>
   <div class="group">
     <span class="tag">Speed</span>
-    <button data-pace="0">Stop</button>
     <button data-pace="0.7">Slow</button>
     <button data-pace="1.35" class="on">Medium</button>
     <button data-pace="3.2">Fast</button>
   </div>
   <div class="group">
     <span class="tag">View</span>
-    <button data-view="inside">Inside</button>
-    <button data-view="walk">Walk</button>
-    <button data-view="afar" class="on">Afar</button>
+    <button data-view="walk" title="Follow your avatar through the tunnel">Inside</button>
+    <button data-view="afar" class="on" title="Ride high above the route">Above</button>
   </div>
   <div class="group">
-    <button id="sparksBtn" class="on" title="Particles drifting off the lights">Sparks</button>
-    <button id="mistBtn" class="on" title="Fog / haze">Mist</button>
     <button id="soundBtn" title="Ambient sound">Sound</button>
   </div>
   <div class="group">
@@ -828,7 +824,7 @@ function pickLED(clientX, clientY) {
 }
 
 const ptr = { x: 0, y: 0, moved: false, inside: false, tap: null, last: null, lastT: -10 };
-let motesOn = true;
+const motesOn = true;   // sparks always on
 function updateParticles(dt, t) {
   // ambient motes: a steady trickle off random LEDs in view
   if (motesOn) {
@@ -869,7 +865,7 @@ SHOWS.forEach((s, i) => { const o = document.createElement('option'); o.value = 
 const palSelect = document.getElementById('palSelect');
 Object.keys(PALETTES).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = k; palSelect.appendChild(o); });
 
-const show = { idx: 0, prev: 0, t: 0, prevT: 0, blend: 1, loop: false };
+const show = { idx: 0, prev: 0, t: 0, prevT: 0, blend: 1, loop: true };
 function startShow(i) {
   show.prev = show.idx; show.prevT = show.t; show.idx = i; show.t = 0; show.blend = 0;
   document.getElementById('seqName').textContent = SHOWS[i];
@@ -922,7 +918,7 @@ function setPace(v) {
 document.querySelectorAll('[data-pace]').forEach(b => b.addEventListener('click', () => setPace(+b.dataset.pace)));
 addEventListener('wheel', e => {
   // scroll nudges the pace; it can also walk you backwards a little
-  walk.pace = THREE.MathUtils.clamp(walk.pace - e.deltaY * 0.002, -1.2, 4);
+  walk.pace = THREE.MathUtils.clamp(walk.pace - e.deltaY * 0.002, 0.4, 4);
   document.querySelectorAll('[data-pace]').forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.pace - walk.pace) < 0.06));
   hideHint();
 }, { passive: true });
@@ -932,7 +928,6 @@ addEventListener('keydown', e => {
   if (A.el && (e.key === 'p' || e.key === 'P')) { togglePlay(); return; }
   if (A.el && (e.key === 'm' || e.key === 'M')) { muted = !muted; applyVolume(); return; }
   keys[e.code] = true;
-  if (e.code === 'Space') { e.preventDefault(); setPace(walk.pace === 0 ? 1.35 : 0); }
   hideHint();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -954,11 +949,7 @@ document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click'
   const m = VIEWS[viewMode]; if (m.orbit) { orbit.tAz = m.az; orbit.tEl = m.el; }
   view.since = 0;
 }));
-const sparksBtn = document.getElementById('sparksBtn');
-sparksBtn.addEventListener('click', () => { motesOn = !motesOn; sparksBtn.classList.toggle('on', motesOn); });
-let mistOn = true;
-const mistBtn = document.getElementById('mistBtn');
-mistBtn.addEventListener('click', () => { mistOn = !mistOn; mistBtn.classList.toggle('on', mistOn); });
+const mistOn = true;    // mist always on
 const hintEl = document.getElementById('hint');
 let hintHidden = false;
 function hideHint() { if (!hintHidden) { hintHidden = true; hintEl.style.opacity = 0; } }
