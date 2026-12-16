@@ -137,7 +137,7 @@
   <div class="music" id="music"><i id="beatDot"></i><span id="musicText">Listening…</span></div>
 </div>
 
-<div class="hint" id="hint">Hover or tap the lights · Drag to look around · Scroll or W / S for speed · Music to sync</div>
+<div class="hint" id="hint">Hover or tap the lights · Drag to look around · Scroll or W / S for speed · F to fly · Music to sync</div>
 
 <div class="dock">
   <div class="group">
@@ -159,6 +159,11 @@
     <span class="tag">View</span>
     <button data-view="walk" title="Follow your avatar through the tunnel">Inside</button>
     <button data-view="afar" class="on" title="Ride high above the route">Above</button>
+    <button id="flyBtn" title="Take off and fly down the tunnel (F)">Fly</button>
+    <select id="flyStyle" aria-label="Flight style" title="Flight style">
+      <option value="mixamo" selected>Mixamo</option>
+      <option value="hero">Hero</option>
+    </select>
   </div>
   <div class="group">
     <button id="soundBtn" title="Ambient sound">Sound</button>
@@ -784,6 +789,13 @@ function spawn(k, u, vOut, vUp, vAlong, g, life, kind, jitter) {
   pP[i * 4] = k; pP[i * 4 + 1] = u; pP[i * 4 + 2] = life; pP[i * 4 + 3] = kind;
   pDirty = true;
 }
+function spawnAt(S, across, up, vAcross, vUp, vAlong, g, life, kind, k, u) {
+  const i = pHead; pHead = (pHead + 1) % NP;
+  pA[i * 4] = S; pA[i * 4 + 1] = across; pA[i * 4 + 2] = up; pA[i * 4 + 3] = clock.elapsedTime;
+  pV[i * 4] = vAcross; pV[i * 4 + 1] = vUp; pV[i * 4 + 2] = vAlong; pV[i * 4 + 3] = g;
+  pP[i * 4] = k; pP[i * 4 + 1] = u; pP[i * 4 + 2] = life; pP[i * 4 + 3] = kind;
+  pDirty = true;
+}
 function burst(k, u, n) {
   for (let j = 0; j < n; j++)
     spawn(k, u, 0.6 + Math.random() * 1.6, 0.5 + Math.random() * 0.8, (Math.random() - 0.5) * 1.2, 3.0, 1.2 + Math.random() * 1.4, 1, 0.45);
@@ -927,6 +939,7 @@ addEventListener('keydown', e => {
   if (e.target.tagName === 'SELECT' || e.target.type === 'range') return;
   if (A.el && (e.key === 'p' || e.key === 'P')) { togglePlay(); return; }
   if (A.el && (e.key === 'm' || e.key === 'M')) { muted = !muted; applyVolume(); return; }
+  if (e.key === 'f' || e.key === 'F') { toggleFly(); return; }
   keys[e.code] = true;
   hideHint();
 });
@@ -1220,7 +1233,17 @@ addEventListener('resize', () => {
 // Stop = idle, Slow / Medium = walk, Fast = jog. Walk and jog share one stride counter so they blend in step.
 // ---------------------------------------------------------------------------
 const AV = { root: new THREE.Group(), ready: false, mixer: null, bones: {}, anim: {}, hipsPos: null, hipsBind: null,
-  idle: null, gaits: {}, gait: 0, w: 0, run: 0, legRoll: null, spineRoll: null, chestRoll: null };
+  idle: null, gaits: {}, gait: 0, w: 0, run: 0, legRoll: null, spineRoll: null, chestRoll: null,
+  pivot: new THREE.Group(), hipH: 0.97, flyQ: {}, flyOn: false, fly: 0, trail: 0,
+  flyAct: null, flyStyle: 'mixamo', styleM: 1 };   // styleM: 1 = Mixamo's flying clip, 0 = the built-in hero pose
+AV.root.add(AV.pivot);
+function toggleFly() {
+  AV.flyOn = !AV.flyOn;
+  document.getElementById('flyBtn').classList.toggle('on', AV.flyOn);
+  hideHint();
+}
+document.getElementById('flyBtn').addEventListener('click', toggleFly);
+document.getElementById('flyStyle').addEventListener('change', e => { AV.flyStyle = e.target.value; e.target.blur(); });
 AV.root.visible = false;
 scene.add(AV.root);
 // lights only touch the avatar (everything else is self-lit shaders): coloured by the arches beside you
@@ -1256,11 +1279,19 @@ Promise.all([
     if (o.isMesh) { o.frustumCulled = false; if (o.material) { o.material.envMapIntensity = 0; o.material.roughness = Math.max(o.material.roughness ?? 0.6, 0.45); } }
     if (o.isBone) AV.bones[o.name] = o;
   });
-  AV.root.add(m);
+  // the body pivots at the hips, so in flight it tips forward around its middle
+  AV.pivot.add(m); m.updateMatrixWorld(true);
+  const hp = new THREE.Vector3(); AV.bones.Hips.getWorldPosition(hp); AV.hipH = hp.y;
+  AV.pivot.position.y = AV.hipH; m.position.y = -AV.hipH;
+  buildFlyPose(m);
   for (const n in AV.bones) AV.anim[n] = AV.bones[n].quaternion.clone();
   AV.hipsBind = AV.bones.Hips.position.clone(); AV.hipsPos = AV.hipsBind.clone();
   AV.mixer = new THREE.AnimationMixer(m);
   if (g.animations[0]) AV.idle = AV.mixer.clipAction(g.animations[0]).play();
+  if (anims && anims.fly) {
+    AV.flyAct = AV.mixer.clipAction(makeClip(anims.fly, AV.hipsBind));
+    AV.flyAct.play(); AV.flyAct.setEffectiveWeight(0);
+  } else { AV.flyStyle = 'hero'; AV.styleM = 0; const sel = document.getElementById('flyStyle'); sel.value = 'hero'; sel.disabled = true; }
   if (anims) for (const k of ['walk', 'jog']) {
     const d = anims[k]; if (!d) continue;
     const clip = makeClip(d, AV.hipsBind), act = AV.mixer.clipAction(clip);
@@ -1273,13 +1304,44 @@ Promise.all([
 }).catch(err => console.warn('Avatar could not be loaded', err));
 
 const _pq = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _ax = new THREE.Vector3();
-const AX_UP = new THREE.Vector3(0, 1, 0), AX_BACK = new THREE.Vector3(0, 0, 1);
-// rotate a bone about an axis given in the avatar's space (works whatever the rig's bone axes are)
+const AX_UP = new THREE.Vector3(0, 1, 0), AX_BACK = new THREE.Vector3(0, 0, 1), AX_RIGHT = new THREE.Vector3(1, 0, 0);
+// rotate a bone about an axis given in the avatar's own (upright) frame — whatever the rig's bone axes,
+// and whatever way the body is tipped in flight
 function turn(name, axis, angle) {
   const b = AV.bones[name]; if (!b || !angle) return;
   b.parent.getWorldQuaternion(_pq).invert();
-  _rq.setFromAxisAngle(_ax.copy(axis).applyQuaternion(_pq), angle);
+  _rq.setFromAxisAngle(_ax.copy(axis).applyQuaternion(AV.pivot.quaternion).applyQuaternion(_pq), angle);
   b.quaternion.premultiply(_rq);
+}
+// point the segment from a bone to its child along dir (avatar's upright frame: +x right, +y up, -z forward)
+const _wa = new THREE.Vector3(), _wb = new THREE.Vector3(), _wq = new THREE.Quaternion(), _pi = new THREE.Quaternion();
+function aim(name, child, dir) {
+  const b = AV.bones[name], c = AV.bones[child]; if (!b || !c) return;
+  b.getWorldPosition(_wa); c.getWorldPosition(_wb);
+  _wq.setFromUnitVectors(_wb.sub(_wa).normalize(), _ax.copy(dir).normalize());
+  b.parent.getWorldQuaternion(_pq); _pi.copy(_pq).invert();
+  b.quaternion.premultiply(_pi.multiply(_wq).multiply(_pq));
+}
+// superhero flight pose, built once from the bind pose: arms reaching ahead, back gently arched,
+// head lifted to look where you're going, one knee bent, toes pointed
+const FLY_BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'RightShoulder',
+  'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm', 'LeftHand', 'RightHand',
+  'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot'];
+function buildFlyPose(m) {
+  const bind = {};
+  FLY_BONES.forEach(n => { if (AV.bones[n]) bind[n] = AV.bones[n].quaternion.clone(); });
+  m.updateMatrixWorld(true);
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  aim('Hips', 'Spine', V(0, 1, 0.03)); aim('Spine', 'Spine1', V(0, 1, 0.07)); aim('Spine1', 'Spine2', V(0, 1, 0.08));
+  aim('Spine2', 'Neck', V(0, 1, 0.12)); aim('Neck', 'Head', V(0, 1, 0.7));
+  aim('LeftShoulder', 'LeftArm', V(-1, 0.3, -0.05)); aim('RightShoulder', 'RightArm', V(1, 0.3, -0.05));
+  aim('LeftArm', 'LeftForeArm', V(-0.2, 1, -0.12)); aim('RightArm', 'RightForeArm', V(0.2, 1, -0.12));
+  aim('LeftForeArm', 'LeftHand', V(-0.14, 1, -0.16)); aim('RightForeArm', 'RightHand', V(0.14, 1, -0.16));
+  aim('LeftHand', 'LeftHandMiddle1', V(-0.1, 1, -0.2)); aim('RightHand', 'RightHandMiddle1', V(0.1, 1, -0.2));
+  aim('LeftUpLeg', 'LeftLeg', V(-0.05, -1, 0.04)); aim('RightUpLeg', 'RightLeg', V(0.05, -1, 0.1));
+  aim('LeftLeg', 'LeftFoot', V(0, -1, 0.07));      aim('RightLeg', 'RightFoot', V(0, -1, 0.55));
+  aim('LeftFoot', 'LeftToeBase', V(0, -1, 0.25));  aim('RightFoot', 'RightToeBase', V(0, -0.8, 0.75));
+  FLY_BONES.forEach(n => { if (AV.bones[n]) { AV.flyQ[n] = AV.bones[n].quaternion.clone(); AV.bones[n].quaternion.copy(bind[n]); } });
 }
 const _fa = new THREE.Vector3(), _fb = new THREE.Vector3(), _fc = new THREE.Vector3();
 const frac = x => x - Math.floor(x);
@@ -1290,6 +1352,8 @@ function updateAvatar(dt, speed) {
   for (const n in AV.anim) AV.bones[n].quaternion.copy(AV.anim[n]);
   AV.bones.Hips.position.copy(AV.hipsPos);
 
+  const fe = AV.fly * AV.fly * (3 - 2 * AV.fly);
+  speed *= 1 - fe;                                 // no walking in the air
   const sp = Math.abs(speed), W = AV.gaits.walk, J = AV.gaits.jog;
   AV.w += (THREE.MathUtils.clamp(sp / 0.45, 0, 1) - AV.w) * (1 - Math.exp(-4 * dt));
   AV.run += (THREE.MathUtils.smoothstep(sp, 1.7, 2.6) - AV.run) * (1 - Math.exp(-3 * dt));
@@ -1301,9 +1365,11 @@ function updateAvatar(dt, speed) {
     AV.gait += Math.sign(speed || 1) * rate * dt * Math.min(1, sp / 0.25);
     W.act.time = frac(AV.gait / W.cycles) * W.dur;
     J.act.time = frac(AV.gait / J.cycles) * J.dur;
-    W.act.setEffectiveWeight(w * (1 - rf));
-    J.act.setEffectiveWeight(w * rf);
-    if (AV.idle) AV.idle.setEffectiveWeight(1 - w);
+    const fm = AV.flyAct ? fe * AV.styleM : 0;   // Mixamo flight clip's share
+    W.act.setEffectiveWeight(w * (1 - rf) * (1 - fm));
+    J.act.setEffectiveWeight(w * rf * (1 - fm));
+    if (AV.idle) AV.idle.setEffectiveWeight((1 - w) * (1 - fm));
+    if (AV.flyAct) AV.flyAct.setEffectiveWeight(fm);
   }
   AV.mixer.update(dt);
   for (const n in AV.anim) AV.anim[n].copy(AV.bones[n].quaternion);
@@ -1311,7 +1377,7 @@ function updateAvatar(dt, speed) {
 
   // idle posture: the model's idle leans the hips out over the right leg; centre the feet under the body,
   // straighten the counter-lean and level the shoulders. Fades out as the walk takes over (it has good posture).
-  const iw = 1 - w;
+  const iw = (1 - w) * (1 - fe);
   if (iw > 0.01) {
     const B = AV.bones;
     B.Hips.getWorldPosition(_fa); B.LeftFoot.getWorldPosition(_fb); B.RightFoot.getWorldPosition(_fc);
@@ -1329,6 +1395,43 @@ function updateAvatar(dt, speed) {
     AV.chestRoll = AV.chestRoll === null ? tilt : AV.chestRoll + (tilt - AV.chestRoll) * (1 - Math.exp(-2 * dt));
     turn('Spine2', AX_BACK, -AV.chestRoll * 0.8 * iw);
   }
+  updateFlight(dt, fe);
+}
+
+// flight: take off into the middle of the tunnel, tip forward into the pose, drift up / down and side to side,
+// and bank into the bends. Landing reverses it.
+const _qP = new THREE.Quaternion(), _qR = new THREE.Quaternion(), _hv = new THREE.Vector3();
+function updateFlight(dt, fe) {
+  AV.fly += ((AV.flyOn ? 1 : 0) - AV.fly) * (1 - Math.exp(-1.2 * dt));
+  const f = AV.fly * AV.fly * (3 - 2 * AV.fly), t = clock.elapsedTime;
+  AV.styleM += ((AV.flyStyle === 'mixamo' && AV.flyAct ? 1 : 0) - AV.styleM) * (1 - Math.exp(-2.5 * dt));
+  if (f < 0.001) { AV.root.position.set(0, 0, 0); AV.pivot.quaternion.identity(); return; }
+  const fh = f * (1 - AV.styleM);                 // the built-in hero pose's share
+  for (const n in AV.flyQ) AV.bones[n].quaternion.slerp(AV.flyQ[n], fh);
+  // a little life: legs flutter, arms drift
+  turn('LeftUpLeg', AX_RIGHT, 0.07 * Math.sin(t * 2.3) * fh);  turn('RightUpLeg', AX_RIGHT, -0.07 * Math.sin(t * 2.3) * fh);
+  turn('LeftArm', AX_BACK, 0.05 * Math.sin(t * 0.9) * fh);     turn('RightArm', AX_BACK, 0.05 * Math.sin(t * 0.9 + 1.3) * fh);
+  // where you are in the tunnel: hips about 2 m up, weaving gently
+  const alt = 2.05 + 0.22 * Math.sin(t * 0.55) + 0.07 * Math.sin(t * 1.35);
+  const sway = 0.55 * Math.sin(t * 0.31), swayV = 0.55 * 0.31 * Math.cos(t * 0.31), altV = 0.22 * 0.55 * Math.cos(t * 0.55);
+  AV.root.position.set(sway * f, (alt - AV.hipH) * f, 0);
+  // tip forward (nose dips when descending), bank into the bends and the sway
+  const sp = Math.abs(walk.speed);
+  const pitch = -1.32 * fh - altV * 0.25 * f;   // Mixamo's clip is already horizontal; both dip the nose descending
+  const bank = THREE.MathUtils.clamp(-pXdd(shared.uCamS.value) * shared.uBend.value * sp * 14 - swayV * 0.5, -0.55, 0.55) * f;
+  _qP.setFromAxisAngle(AX_RIGHT, pitch); _qR.setFromAxisAngle(AX_BACK, bank);
+  AV.pivot.quaternion.copy(_qR).multiply(_qP);
+  // spark trail off the hands and feet, coloured by the arches around you
+  AV.trail += (isMobile ? 26 : 55) * dt * f;
+  const ends = ['LeftToeBase', 'RightToeBase', 'LeftHand', 'RightHand'];
+  while (AV.trail >= 1) {
+    AV.trail -= 1;
+    const b = AV.bones[ends[(Math.random() * 4) | 0]]; if (!b) break;
+    b.getWorldPosition(_hv);
+    const S = shared.uCamS.value - _hv.z, k = Math.round(S / SP);
+    spawnAt(S, _hv.x, _hv.y, (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.3 + 0.05, -0.4 - Math.random() * 0.6, 0.2,
+      0.8 + Math.random() * 0.9, 1, k, _hv.x < 0 ? 0.2 : 0.8);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1337,7 +1440,7 @@ function updateAvatar(dt, speed) {
 const clock = new THREE.Clock();
 let bank = 0;
 const view = { since: 10, fine: 1, started: false };
-const camPos = new THREE.Vector3(), camQ = new THREE.Quaternion(), AV_HEAD = new THREE.Vector3(0, 1.55, 0);
+const camPos = new THREE.Vector3(), camQ = new THREE.Quaternion(), AV_HEAD = new THREE.Vector3(0, 1.55, 0), _ct = new THREE.Vector3();
 const qIn = new THREE.Quaternion(), qFar = new THREE.Quaternion(), eIn = new THREE.Euler();
 const pIn = new THREE.Vector3(), pFar = new THREE.Vector3(), lookM = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
 const tmpA = new THREE.Color(), tmpB = new THREE.Color();
@@ -1368,7 +1471,7 @@ function frame() {
   floorU.uGlow.value.lerp(tmpA.lerp(tmpB, 0.3), 1 - Math.exp(-2 * dt));
 
   // walking — keys give a temporary push forward / back
-  let target = walk.pace;
+  let target = walk.pace * (1 + 0.6 * AV.fly);   // a little faster in the air
   if (keys.KeyW || keys.ArrowUp) target = Math.max(target, 0) + 2.2;
   if (keys.KeyS || keys.ArrowDown) target = Math.min(target, 0) - 1.2;
   walk.speed += (target - walk.speed) * (1 - Math.exp(-1.8 * dt));
@@ -1400,7 +1503,9 @@ function frame() {
       orbit.tEl += (vm.el - orbit.tEl) * (1 - Math.exp(-0.6 * dt));
     }
     orbit.dist += (vm.dist - orbit.dist) * (1 - Math.exp(-2 * dt));
-    orbit.target.lerp(vm.target, 1 - Math.exp(-2 * dt));
+    _ct.copy(vm.target);
+    if (viewMode === 'walk') { _ct.y += AV.root.position.y; _ct.x += AV.root.position.x * 0.5; }   // rise with you in flight
+    orbit.target.lerp(_ct, 1 - Math.exp(-2 * dt));
   }
   orbit.az += (orbit.tAz - orbit.az) * (1 - Math.exp(-6 * dt));
   orbit.el += (orbit.tEl - orbit.el) * (1 - Math.exp(-6 * dt));
@@ -1424,6 +1529,7 @@ function frame() {
 
   // avatar: walks with the speed (music surges included), hidden when the camera is at its eyes
   updateAvatar(dt, walk.speed + A.kick * 1.6 * shared.uAudio.value * Math.min(1, Math.abs(walk.speed) + 0.4));
+  if (AV.ready && AV.bones.Head) AV.bones.Head.getWorldPosition(AV_HEAD);
   AV.root.visible = AV.ready && camera.position.distanceTo(AV_HEAD) > 1.0;
   const kickL = 1 + A.kick * 1.6 * shared.uAudio.value;
   avL.color.copy(tmpA.copy(floorU.uGlow.value)).multiplyScalar(1.0); avR.color.copy(samplePalette(t * 0.045 + 0.45, tmpB));
