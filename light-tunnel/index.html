@@ -140,13 +140,37 @@
     .brand img { height: 20px; }
     .now { top: calc(62px + env(safe-area-inset-top)) !important; }
   }
+
+  /* ── View sub-nav, under the series switcher ── */
+  .subnav { position: fixed; top: calc(80px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 5;
+    display: flex; align-items: center; gap: 3px; padding: 4px; border-radius: 999px;
+    background: rgba(14, 13, 19, 0.5); border: 1px solid rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); user-select: none; }
+  .subnav .tag { font-size: 9px; font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(236, 233, 255, 0.4); padding: 0 8px 0 12px; }
+  .subnav .sep { width: 1px; height: 16px; background: rgba(255, 255, 255, 0.12); margin: 0 3px; }
+  .subnav button { appearance: none; border: 0; background: transparent; font: inherit; cursor: pointer;
+    padding: 7px 15px; border-radius: 999px; font-size: 10px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase;
+    color: rgba(236, 233, 255, 0.55); transition: color .25s, background-color .25s, opacity .25s; }
+  .subnav button:hover:not(:disabled) { color: var(--text); background: rgba(255, 255, 255, 0.07); }
+  .subnav button:focus-visible { outline: 1px solid rgba(255, 255, 255, 0.5); outline-offset: 2px; }
+  .subnav button.on { color: #fff; background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
+  .subnav #flyBtn.on { color: #fff; background: rgba(185, 140, 255, 0.32); box-shadow: inset 0 0 0 1px rgba(185, 140, 255, 0.5); }
+  .subnav button:disabled { opacity: 0.3; cursor: not-allowed; }
+  @media (max-width: 1100px) { .subnav { top: calc(76px + env(safe-area-inset-top)); } }
+  @media (max-width: 640px) {
+    .subnav { top: calc(56px + env(safe-area-inset-top)); }
+    .subnav .tag { display: none; }
+    .subnav button { padding: 6px 12px; font-size: 9px; letter-spacing: 0.12em; }
+    .brand { top: calc(100px + env(safe-area-inset-top)) !important; }
+    .now { top: calc(100px + env(safe-area-inset-top)) !important; }
+  }
 </style>
 </head>
 <body>
 <div class="loader" id="loader"><span>STRINGING THE LIGHTS…</span></div>
 
 <a class="brand" href="../" aria-label="Interactive Light Series — home">
-  <img src="../logo.svg" alt="Visual Senses" onerror="this.parentNode.classList.add('no-logo')" />
+  <img src="../logo.svg" alt="OA" onerror="this.parentNode.classList.add('no-logo')" />
   <span class="wordmark">Visual Senses</span>
 </a>
 
@@ -156,6 +180,14 @@
     <a href="../projection-grove/">Projection Grove</a>
 </nav>
 
+<nav class="subnav" aria-label="Camera view">
+  <span class="tag">View</span>
+  <button data-view="afar" class="on" title="Ride high above the route">Above</button>
+  <button data-view="walk" title="Follow your avatar through the tunnel">Inside</button>
+  <i class="sep" aria-hidden="true"></i>
+  <button id="flyBtn" disabled title="Switch to Inside to fly (F)">Fly</button>
+</nav>
+
 <div class="now">
   <div class="label">Now playing</div>
   <div class="name" id="seqName">—</div>
@@ -163,7 +195,7 @@
   <div class="music" id="music"><i id="beatDot"></i><span id="musicText">Listening…</span></div>
 </div>
 
-<div class="hint" id="hint">Hover or tap the lights · Drag to look around · Scroll or W / S for speed · F to fly · Music to sync</div>
+<div class="hint" id="hint">Hover or tap the lights · Drag to look around · Scroll or W / S for speed · F to fly when Inside · Music to sync</div>
 
 <div class="dock">
   <div class="group">
@@ -177,19 +209,8 @@
   </div>
   <div class="group">
     <span class="tag">Speed</span>
-    <button data-pace="0.7">Slow</button>
     <button data-pace="1.35" class="on">Medium</button>
     <button data-pace="3.2">Fast</button>
-  </div>
-  <div class="group">
-    <span class="tag">View</span>
-    <button data-view="walk" title="Follow your avatar through the tunnel">Inside</button>
-    <button data-view="afar" class="on" title="Ride high above the route">Above</button>
-    <button id="flyBtn" title="Take off and fly down the tunnel (F)">Fly</button>
-    <select id="flyStyle" aria-label="Flight style" title="Flight style">
-      <option value="mixamo" selected>Mixamo</option>
-      <option value="hero">Hero</option>
-    </select>
   </div>
   <div class="group">
     <button id="soundBtn" title="Ambient sound">Sound</button>
@@ -984,6 +1005,10 @@ document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click'
   if (b.dataset.view === viewMode) return;
   viewMode = b.dataset.view;
   document.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('on', x === b));
+  const fb = document.getElementById('flyBtn');
+  fb.disabled = viewMode !== 'walk';
+  fb.title = fb.disabled ? 'Switch to Inside to fly (F)' : 'Take off and fly down the tunnel (F)';
+  if (fb.disabled && AV.flyOn) setFly(false);   // leaving Inside lands you
   look.lastInput = -10; orbit.lastInput = -10;
   const m = VIEWS[viewMode]; if (m.orbit) { orbit.tAz = m.az; orbit.tEl = m.el; }
   view.since = 0;
@@ -1263,13 +1288,17 @@ const AV = { root: new THREE.Group(), ready: false, mixer: null, bones: {}, anim
   pivot: new THREE.Group(), hipH: 0.97, flyQ: {}, flyOn: false, fly: 0, trail: 0,
   flyAct: null, flyStyle: 'mixamo', styleM: 1 };   // styleM: 1 = Mixamo's flying clip, 0 = the built-in hero pose
 AV.root.add(AV.pivot);
+function setFly(on) {
+  AV.flyOn = on;
+  document.getElementById('flyBtn').classList.toggle('on', on);
+}
 function toggleFly() {
+  if (viewMode !== 'walk') return;          // flying is an Inside-view thing
   AV.flyOn = !AV.flyOn;
   document.getElementById('flyBtn').classList.toggle('on', AV.flyOn);
   hideHint();
 }
 document.getElementById('flyBtn').addEventListener('click', toggleFly);
-document.getElementById('flyStyle').addEventListener('change', e => { AV.flyStyle = e.target.value; e.target.blur(); });
 AV.root.visible = false;
 scene.add(AV.root);
 // lights only touch the avatar (everything else is self-lit shaders): coloured by the arches beside you
@@ -1317,7 +1346,7 @@ Promise.all([
   if (anims && anims.fly) {
     AV.flyAct = AV.mixer.clipAction(makeClip(anims.fly, AV.hipsBind));
     AV.flyAct.play(); AV.flyAct.setEffectiveWeight(0);
-  } else { AV.flyStyle = 'hero'; AV.styleM = 0; const sel = document.getElementById('flyStyle'); sel.value = 'hero'; sel.disabled = true; }
+  } else { AV.flyStyle = 'hero'; AV.styleM = 0; }
   if (anims) for (const k of ['walk', 'jog']) {
     const d = anims[k]; if (!d) continue;
     const clip = makeClip(d, AV.hipsBind), act = AV.mixer.clipAction(clip);

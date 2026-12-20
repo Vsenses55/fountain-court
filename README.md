@@ -35,9 +35,9 @@ An endless tunnel of LED arches on the same backdrop, with the same bloom, mist 
 - Hover over the lights (or tap on a phone) to throw off sparks and send a ripple of light across the arches
 - **Show**: 8 light shows (Color Wash, Chase, Arc Sweep, Spiral, Twinkle, Heartbeat, Split, Rainbow Road); **Loop** repeats the current one. Opens on Spiral with Loop on.
 - **Light**: LED palettes (the default "Tunnel" palette is sampled from the reference video)
-- **Speed**: Slow / Medium / Fast (also scroll, or hold W / S or ↑ / ↓ to speed up or slow down)
-- **View**: Inside (third person: follow your avatar through the tunnel; drag to swing around and see the front. Slow / Medium = walk, Fast = jog) or Above (follow the route from high above and behind; drag to adjust the angle). Opens in Above.
-- **Fly** (or F): take off from walking and fly mid-tunnel a little faster, weaving and banking into the bends with a spark trail off your hands and feet. Press again to land and carry on walking. The style menu beside it picks the flight: **Mixamo** (Mixamo's flying clip: flat and streamlined, arms swept back) or **Hero** (a built-in superhero pose, arms reaching ahead).
+- **Speed**: Medium / Fast (also scroll, or hold W / S or ↑ / ↓ to speed up or slow down)
+- **View** (sub-nav under the series switcher): Above (follow the route from high above and behind; drag to adjust the angle) or Inside (third person: follow your avatar through the tunnel; drag to swing around and see the front. Medium = walk, Fast = jog). Opens in Above.
+- **Fly** (or F, Inside view only; greyed out in Above): take off from walking and fly mid-tunnel a little faster, weaving and banking into the bends with a spark trail off your hands and feet, using Mixamo's flying clip. Press again to land and carry on walking. Switching back to Above lands you.
 - Sparks (motes drifting off the arches in the colour of their LED) and mist are always on
 - **Sound**: an ambient pad that changes chord with each show
 - **Music**: sync the show to a track. **Tab** captures a shared browser tab's audio (YouTube, SoundCloud…; desktop Chrome / Edge, tick "Share tab audio"), **File** plays an audio file (or drag one onto the page). **✕** stops syncing. In File mode a player appears above the dock: play / pause (P), scrubber, repeat, and volume / mute (M).
