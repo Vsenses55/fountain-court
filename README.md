@@ -1,6 +1,6 @@
-# Light Show Series
+# Interactive Light Series
 
-Interactive Three.js light shows by Visual Senses. Each page has a series switcher in the top-left corner to move between shows.
+Interactive Three.js light shows by Visual Senses. Each page has a series switcher at the top centre to move between shows, with the Visual Senses logo top-left (`logo.svg` in the repo root).
 
 | # | Show | Path |
 |---|------|------|
