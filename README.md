@@ -34,7 +34,7 @@ An endless tunnel of LED arches on the same backdrop, with the same bloom, mist 
 - Drag to look around
 - Hover over the lights (or tap on a phone) to throw off sparks and send a ripple of light across the arches
 - **Show**: 8 light shows (Color Wash, Chase, Arc Sweep, Spiral, Twinkle, Heartbeat, Split, Rainbow Road); **Loop** repeats the current one. Opens on Spiral with Loop on.
-- **Light**: LED palettes (the default "Tunnel" palette is sampled from the reference video)
+- **Light**: **Cycle** (default) rotates through every palette (Tunnel, Fountain Court, Ocean, Aurora, Candy, Ember), crossfading to the next every 20 s, or every 8 bars while music is synced. Pick a palette to hold it; pick Cycle to start rotating again. (The "Tunnel" palette is sampled from the reference video.)
 - **Speed**: Medium / Fast (also scroll, or hold W / S or ↑ / ↓ to speed up or slow down)
 - **View** (sub-nav under the series switcher): Above (follow the route from high above and behind; drag to adjust the angle) or Inside (third person: follow your avatar through the tunnel; drag to swing around and see the front. Medium = walk, Fast = jog). Opens in Above.
 - **Fly** (or F, Inside view only; greyed out in Above): take off from walking and fly mid-tunnel a little faster, weaving and banking into the bends with a spark trail off your hands and feet, using Mixamo's flying clip. Press again to land and carry on walking. Switching back to Above lands you.
