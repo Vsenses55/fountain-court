@@ -7,6 +7,7 @@ Interactive Three.js light shows by Visual Senses. Each page has a series switch
 | 01 | **Fountain Court**: splash-pad fountain with choreographed jets, LEDs and mist | `/` |
 | 02 | **Light Tunnel**: glide through an endless, winding tunnel of LED arches | `/light-tunnel/` |
 | 03 | **Projection Grove**: psychedelic projection mapping on a night grove of trees | `/projection-grove/` |
+| 04 | **Lantern Drift**: glowing cut-pattern lanterns that drift, collide and throw light across a grove | `/lantern-drift/` |
 
 Live at **https://vsenses55.github.io/fountain-court/**
 
@@ -58,6 +59,23 @@ Three big, bushy procedural trees at night (curved tapering limbs, bark, and abo
 
 ---
 
+## 04 · Lantern Drift
+
+Eight glowing icosahedron lanterns with swirl cutouts, moved by real physics (Rapier). They gather, bump and spin, and each one projects its own cutout pattern onto the floor, the trees and the other lanterns. A knock makes a lantern flare.
+
+**Controls**
+
+- Move the cursor to push the lanterns; grab one to drag or throw it
+- Drag empty space to orbit, scroll or pinch to zoom
+- **Light**: Ember, Ultraviolet, Fountain, Aurora
+- **Gravity**: Float (weightless) or Drop (they fall and roll on the floor)
+- **Orbit**: slow automatic camera orbit; **Scatter** knocks them all apart
+- Add `#stats` to the address to see the frame rate and drawing size
+
+Drawing is capped at 60 frames a second, and the resolution steps down by itself on slower machines.
+
+---
+
 ## Files
 
 ```
@@ -66,10 +84,11 @@ light-tunnel/index.html  Light Tunnel
 light-tunnel/avatar.glb  the walking avatar (Avaturn model, loaded by the Walk view)
 light-tunnel/avatar-anims.json  walk, jog + flying motion (Mixamo clips retargeted to the avatar's skeleton)
 projection-grove/index.html  Projection Grove
+lantern-drift/index.html  Lantern Drift
 .nojekyll                tells GitHub Pages to serve the files as-is
 ```
 
-Each page is a single self-contained HTML file. Three.js r160 loads from the jsDelivr CDN through an import map, so there is no build step.
+Each page is a single self-contained HTML file. Three.js r160 (and the Rapier physics engine, for Lantern Drift) loads from the jsDelivr CDN through an import map, so there is no build step.
 
 ## Running it locally
 
