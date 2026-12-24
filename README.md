@@ -7,7 +7,7 @@ Interactive Three.js light shows by Visual Senses. Each page has a series switch
 | 01 | **Fountain Court**: splash-pad fountain with choreographed jets, LEDs and mist | `/` |
 | 02 | **Light Tunnel**: glide through an endless, winding tunnel of LED arches | `/light-tunnel/` |
 | 03 | **Projection Grove**: psychedelic projection mapping on a night grove of trees | `/projection-grove/` |
-| 04 | **Lantern Drift**: glowing cut-pattern lanterns that drift, collide and throw light across a grove | `/lantern-drift/` |
+| 04 | **Lantern Drift**: glowing cut-pattern lanterns that drift, collide and throw light across the floor | `/lantern-drift/` |
 
 Live at **https://vsenses55.github.io/fountain-court/**
 
@@ -61,7 +61,7 @@ Three big, bushy procedural trees at night (curved tapering limbs, bark, and abo
 
 ## 04 · Lantern Drift
 
-Eight glowing icosahedron lanterns with swirl cutouts, moved by real physics (Rapier). They gather, bump and spin, and each one projects its own cutout pattern onto the floor, the trees and the other lanterns. A knock makes a lantern flare.
+Eight glowing icosahedron lanterns with swirl cutouts, moved by real physics (Rapier). They gather, bump and spin, and each one projects its own cutout pattern onto the floor and the other lanterns. A knock makes a lantern flare.
 
 **Controls**
 
