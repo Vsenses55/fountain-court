@@ -66,7 +66,7 @@ Eight glowing icosahedron lanterns with swirl cutouts, moved by real physics (Ra
 **Controls**
 
 - Move the cursor to push the lanterns; grab one to drag or throw it
-- Drag empty space to orbit, scroll or pinch to zoom
+- Drag empty space to orbit
 - **Light**: Ember, Ultraviolet, Fountain, Aurora
 - **Gravity**: Float (weightless) or Drop (they fall and roll on the floor)
 - **Orbit**: slow automatic camera orbit; **Scatter** knocks them all apart
