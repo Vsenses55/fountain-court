@@ -97,11 +97,15 @@
     .brand img { height: 20px; }
   }
   .dock button:focus-visible { outline: 1px solid rgba(255,255,255,.5); outline-offset: -1px; }
-  @media (max-width: 1240px) and (min-width: 761px) { .series a { padding: 9px 13px; font-size: 10px; letter-spacing: 0.1em; } }
+  /* phones and narrow windows: one centred column — logo, menu, then whatever the page adds below */
   @media (max-width: 760px) {
-    /* four shows: names wrap onto two lines so the switcher fits a phone */
-    .series a { padding: 6px 9px; font-size: 9px; line-height: 1.3; letter-spacing: 0.08em; white-space: normal; text-align: center; }
+    .brand { top: calc(14px + env(safe-area-inset-top)) !important; left: 50%; transform: translateX(-50%); height: 26px; }
+    .brand img { height: 24px; }
+    .series { top: calc(50px + env(safe-area-inset-top)); }
+    .hint { width: calc(100vw - 40px); white-space: normal; text-align: center; line-height: 1.6; }
+    .series a { padding: 11px 10px; font-size: 9px; letter-spacing: 0.1em; }
   }
+  @media (max-width: 350px) { .series a { padding: 11px 6px; letter-spacing: 0.06em; } }
 </style>
 </head>
 <body>
@@ -113,10 +117,10 @@
 </a>
 
 <nav class="series" aria-label="Interactive Light Series">
-    <a href="../">Fountain Court</a>
-    <a href="../light-tunnel/">Light Tunnel</a>
-    <a href="../projection-grove/">Projection Grove</a>
-    <a href="../lantern-drift/" aria-current="page">Lantern Drift</a>
+    <a href="../">Fountains</a>
+    <a href="../light-tunnel/">Tunnel</a>
+    <a href="../projection-grove/">Projections</a>
+    <a href="../lantern-drift/" aria-current="page">Lanterns</a>
 </nav>
 
 <div class="hint" id="hint">Move to push · Grab a lantern to throw it · Drag to orbit</div>
@@ -253,9 +257,9 @@ const ICO = [[-1,PHI,0],[1,PHI,0],[-1,-PHI,0],[1,-PHI,0],[0,-1,PHI],[0,1,PHI],[0
 const FACES = [[0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],[1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],[3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],[4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]];
 
 // a fan of curved slots running from an apex to a far edge; the warp gives the S-shaped flow
-function fan(apex, far, count, warp, phase, v0, v1, fill){
+function fan(apex, far, count, warp, phase, v0, v1, fill, m=0){   // m = margin kept clear at both sides
   const out = [], K = 11;
-  const at = (u,v) => { const w = u + warp*Math.sin(Math.PI*u)/Math.PI*Math.sin(Math.PI*1.7*v+phase); return apex.clone().lerp(far(w), v); };
+  const at = (u,v) => { u = lerp(m, 1-m, u); const w = u + warp*Math.sin(Math.PI*u)/Math.PI*Math.sin(Math.PI*1.7*v+phase); return apex.clone().lerp(far(w), v); };
   for(let i=0;i<count;i++){
     const mid = (i+.5)/count, a = [], b = [], s0 = v0 + (i%2)*.09;
     for(let k=0;k<=K;k++){
@@ -284,9 +288,13 @@ function buildShell(){
       shape.holes.push(...fan(A, u => B.clone().lerp(C,u), 10, .85*s, R()*.8, .2, 1, .62));
     } else {                              // two fans meeting along an S-curve
       const D = B.clone().lerp(C, .42+R()*.16), ax = D.clone().sub(A), pr = new THREE.Vector2(-ax.y, ax.x);
-      const S = u => A.clone().addScaledVector(ax,u).addScaledVector(pr, .1*s*Math.sin(Math.PI*2*u));
-      shape.holes.push(...fan(B, S, 8, .8, R()*.6, .24, .955, .62));
-      shape.holes.push(...fan(C, S, 8, -.8, R()*.6, .24, .955, .62));
+      // The curve leaves both ends straight along its axis; if it swung past the panel edge the slots would cross.
+      // Each fan stops GAP short of the curve on its own side. Cutouts must never touch: overlapping holes
+      // can't be triangulated and the whole panel fills in solid.
+      const GAP = .026, side = Math.sign(pr.dot(B.clone().sub(A))), nrm = pr.clone().normalize().multiplyScalar(GAP*side);
+      const S = k => u => A.clone().addScaledVector(ax,u).addScaledVector(pr, .095*s*Math.sin(Math.PI*2*u)*Math.sin(Math.PI*u)).addScaledVector(nrm,k);
+      shape.holes.push(...fan(B, S(1), 8, .8, R()*.6, .17, 1, .64, .05));
+      shape.holes.push(...fan(C, S(-1), 8, -.8, R()*.6, .17, 1, .64, .05));
     }
     const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled:false, curveSegments:1 });
     g.deleteAttribute('uv');

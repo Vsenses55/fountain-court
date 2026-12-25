@@ -139,11 +139,18 @@
     .brand img { height: 20px; }
     .now { top: calc(62px + env(safe-area-inset-top)) !important; }
   }
-  @media (max-width: 1240px) and (min-width: 761px) { .series a { padding: 9px 13px; font-size: 10px; letter-spacing: 0.1em; } }
+  /* phones and narrow windows: one centred column — logo, menu, then whatever the page adds below */
   @media (max-width: 760px) {
-    /* four shows: names wrap onto two lines so the switcher fits a phone */
-    .series a { padding: 6px 9px; font-size: 9px; line-height: 1.3; letter-spacing: 0.08em; white-space: normal; text-align: center; }
+    .brand { top: calc(14px + env(safe-area-inset-top)) !important; left: 50%; transform: translateX(-50%); height: 26px; }
+    .brand img { height: 24px; }
+    .series { top: calc(50px + env(safe-area-inset-top)); }
+    .hint { width: calc(100vw - 40px); white-space: normal; text-align: center; line-height: 1.6; }
+    .series a { padding: 11px 10px; font-size: 9px; letter-spacing: 0.1em; }
+    .now { top: calc(104px + env(safe-area-inset-top)) !important; right: auto; left: 50%; transform: translateX(-50%); text-align: center; }
+    .now .bar { margin-left: auto; margin-right: auto; }
+    .now .music { justify-content: center; }
   }
+  @media (max-width: 350px) { .series a { padding: 11px 6px; letter-spacing: 0.06em; } }
 </style>
 </head>
 <body>
@@ -155,10 +162,10 @@
 </a>
 
 <nav class="series" aria-label="Interactive Light Series">
-    <a href="../">Fountain Court</a>
-    <a href="../light-tunnel/">Light Tunnel</a>
-    <a href="../projection-grove/" aria-current="page">Projection Grove</a>
-    <a href="../lantern-drift/">Lantern Drift</a>
+    <a href="../">Fountains</a>
+    <a href="../light-tunnel/">Tunnel</a>
+    <a href="../projection-grove/" aria-current="page">Projections</a>
+    <a href="../lantern-drift/">Lanterns</a>
 </nav>
 
 <div class="now">
