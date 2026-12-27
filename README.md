@@ -46,12 +46,12 @@ An endless tunnel of LED arches on the same backdrop, with the same bloom, mist 
 
 ## 03 · Projection Grove
 
-Three big, bushy procedural trees at night (curved tapering limbs, bark, and about 30,000 leaf sprigs), with low shrubs and leaf litter. Three hidden projectors throw live, generative imagery onto the grove, with fog, drifting motes and a glowing light pool at the center. Six looks crossfade in sequence: Liquid Light, Fountain Ripples, Sap Rising, Living Lichen, Kaleidoscope and Op-Art Sweep.
+Three big, bushy procedural trees at night (curved tapering limbs, bark, and about 30,000 leaf sprigs), with low shrubs and leaf litter. Three hidden projectors throw live, generative imagery onto the grove, with fog, drifting motes and a glowing light pool at the center. Seven looks crossfade in sequence: Liquid Light, Fountain Ripples, Sap Rising, Living Lichen, Kaleidoscope, Op-Art Sweep and Arcade Invasion (a retro pixel-alien formation marching across the canopies). Fountain Ripples, Kaleidoscope and Arcade Invasion play on the trees and leaves only, leaving the ground dark.
 
 **Controls**
 
 - Drag to orbit, scroll or pinch to zoom
-- **Look**: jump to any of the 6 looks (or ← / →); **Loop** holds the current one (or Space)
+- **Look**: jump to any of the 7 looks (or ← / →); **Loop** holds the current one (or Space)
 - **Orbit**: slow automatic camera orbit
 - **Mist**: fog / haze
 - **Music**: sync the show to a beat. **Mic** listens to music in the room, **Tab** captures a shared browser tab's audio (YouTube, SoundCloud…; desktop Chrome / Edge, tick "Share tab audio"), **File** plays an audio file (or drag one onto the page), **Tap** sets the tempo by tapping along (or press T). **✕** stops syncing. In File mode a player appears above the dock: play / pause (P), a scrubber with elapsed and total time, repeat, and volume / mute (M).

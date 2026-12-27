@@ -249,7 +249,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const LOOKS = ['Liquid Light','Fountain Ripples','Sap Rising','Living Lichen','Kaleidoscope','Op-Art Sweep'];
+const LOOKS = ['Liquid Light','Fountain Ripples','Sap Rising','Living Lichen','Kaleidoscope','Op-Art Sweep','Arcade Invasion'];
 const HOLD = 14, FADE = 3.2;
 
 /* ---------- shared GLSL ---------- */
@@ -303,12 +303,12 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x1d1b23, 0.016);
 
 const camera = new THREE.PerspectiveCamera(50, innerWidth/innerHeight, 0.1, 200);
-camera.position.set(0, 11.5, 34);
+camera.position.set(0, 3.2, 41);
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 6.5, -4);
+controls.target.set(0, 5.6, -4);
 controls.enableDamping = true; controls.dampingFactor = 0.06;
 controls.autoRotate = true; controls.autoRotateSpeed = 0.28;
-controls.minDistance = 7; controls.maxDistance = 56; controls.maxPolarAngle = Math.PI*0.53;
+controls.minDistance = 7; controls.maxDistance = 60; controls.maxPolarAngle = Math.PI*0.53;
 controls.enablePan = false;
 
 scene.add(new THREE.HemisphereLight(0x1c2a55, 0x040308, 0.22));
@@ -325,6 +325,59 @@ rtScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2), new THREE.ShaderMateria
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
   fragmentShader: GLSL_COMMON + /* glsl */`
   varying vec2 vUv;
+  // original 8x8 pixel sprites (two animation frames each); bit 7 is the leftmost pixel
+  int spriteRow(int id, int fr, int r){
+    if(id==0){ int a[8]=int[8](60,126,231,255,90,60,66,129); int b[8]=int[8](60,126,231,255,90,60,36,66); return fr==0?a[r]:b[r]; }
+    if(id==1){ int a[8]=int[8](60,126,219,255,255,189,165,36); int b[8]=int[8](60,126,219,255,255,189,90,66); return fr==0?a[r]:b[r]; }
+    if(id==2){ int a[8]=int[8](24,60,102,255,126,36,90,129); int b[8]=int[8](24,60,102,255,126,36,153,66); return fr==0?a[r]:b[r]; }
+    int c[8]=int[8](0,0,24,24,60,126,255,219); return c[r];          // player ship
+  }
+  // 1 where the sprite has a pixel; q is 0..1 inside the sprite box (y up)
+  float sprite(int id, int fr, vec2 q){
+    if(q.x<0.||q.y<0.||q.x>=1.||q.y>=1.) return 0.;
+    int px=int(q.x*8.), py=int((1.-q.y)*8.);
+    return float((spriteRow(id,fr,py)>>(7-px))&1);
+  }
+  vec3 arcade(vec2 uv, float t){
+    vec3 col=vec3(0.);
+    float stepT=floor(t*2.2);                                  // retro stepping, ~2 moves a second
+    float cyc=mod(stepT,40.);
+    float xo=((cyc<20.?cyc:40.-cyc)/20.-.5)*.16;               // march left / right
+    float yo=-mod(floor(stepT/40.),4.)*.025;                    // drop a notch each full sweep
+    int fr=int(mod(stepT,2.));
+    vec2 cell=vec2(.06,.05);
+    vec2 org=vec2(.5+xo-4.*cell.x, .70+yo);                    // top-left of an 8 x 6 formation
+    vec2 g=vec2((uv.x-org.x)/cell.x, (org.y-uv.y)/cell.y);
+    vec2 ci=floor(g), f=fract(g);
+    if(ci.x>=0.&&ci.x<8.&&ci.y>=0.&&ci.y<6.){
+      int row=int(ci.y), id=row<2?0:(row<4?1:2);
+      float alive=step(.14,hash(vec3(ci,floor(t*.3))));        // a few drop out and respawn
+      float flash=step(.5,fract(t*6.))*(1.-alive)*step(fract(t*.3),.12);  // brief blink as they go
+      vec3 c=id==0?vec3(1.,.22,.25):(id==1?vec3(1.,.66,.16):vec3(.82,.28,1.));
+      col+=c*sprite(id,fr,vec2((f.x-.1)/.8,(1.-f.y-.08)/.8))*(alive+flash*.6)*.75;
+    }
+    // player ship gliding along the bottom, firing upward
+    float sx=.5+.2*sin(t*.55)+.06*sin(t*1.7);
+    col+=vec3(.3,1.,.55)*sprite(3,0,(uv-vec2(sx-.028,.315))/vec2(.056,.05))*.8;
+    for(int i=0;i<3;i++){
+      float ph=fract(t*.9+float(i)/3.);
+      float tf=t-ph/.9;                                          // when this shot was fired
+      float x=.5+.2*sin(tf*.55)+.06*sin(tf*1.7), y=.37+ph*.4;
+      col+=vec3(1.)*step(abs(uv.x-x),.0022)*step(abs(uv.y-y),.016)*1.1;
+    }
+    // zig-zag bombs dropping from the formation
+    for(int i=0;i<3;i++){
+      float k=floor(t*.5+float(i)*.37), ph=fract(t*.5+float(i)*.37);
+      float bx=org.x+(floor(hash(vec3(k,float(i),3.))*8.)+.5)*cell.x, by=org.y-6.*cell.y-ph*.12;
+      float zz=step(.5,fract(uv.y*90.))*.004-.002;
+      col+=vec3(1.,.95,.7)*step(abs(uv.x-bx-zz),.0025)*step(abs(uv.y-by),.014)*.9;
+    }
+    // faint twinkling stars between the sprites
+    vec2 sc=floor(uv*160.);
+    float st=hash(vec3(sc,7.));
+    col+=vec3(.7,.8,1.)*step(.985,st)*(.25+.25*sin(t*3.+st*60.));
+    return col;
+  }
   vec3 look(int m, vec2 uv, float t){
     vec2 p=uv-.5;
     if(m==0){ // liquid light — oil & water
@@ -365,12 +418,15 @@ rtScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2), new THREE.ShaderMateria
       float petals=smoothstep(.42,.66,n) + .7*smoothstep(.04,0.,abs(fract(r*9.-t*.35)-.5)-.015)*smoothstep(.5,.1,r);
       return pal(n*1.2+r*.8-t*.05)*petals*1.6;
     }
-    // op-art sweep — interfering stripe fields
-    float ang=t*.05;
-    vec2 d1=vec2(cos(ang),sin(ang)), d2=vec2(cos(-ang*1.3+.35),sin(-ang*1.3+.35));
-    float s1=step(.5,fract(dot(p,d1)*52.+sin(p.y*15.+t*.8)*.8-t*.55));
-    float s2=step(.5,fract(dot(p,d2)*56.+t*.35));
-    return pal(floor(t*.2)*.25+length(p)*.5)*abs(s1-s2)*1.15;
+    if(m==5){ // op-art sweep — interfering stripe fields
+      float ang=t*.05;
+      vec2 d1=vec2(cos(ang),sin(ang)), d2=vec2(cos(-ang*1.3+.35),sin(-ang*1.3+.35));
+      float s1=step(.5,fract(dot(p,d1)*52.+sin(p.y*15.+t*.8)*.8-t*.55));
+      float s2=step(.5,fract(dot(p,d2)*56.+t*.35));
+      return pal(floor(t*.2)*.25+length(p)*.5)*abs(s1-s2)*1.15;
+    }
+    // arcade invasion — a retro pixel-alien formation marching across the canopy
+    return arcade(uv, t);
   }
   void main(){
     vec3 c=mix(look(uA,vUv,uTime), look(uB,vUv,uTime), uMix);
@@ -396,11 +452,14 @@ function glowMaterial(params, opts){
        vWPos=(modelMatrix*wp).xyz;`);
     s.fragmentShader = (opts.sap?'#define SAP\n':'') + (opts.leafSap?'#define LEAF_SAP\n':'') +
       `#define RIPPLE_GAIN ${opts.gain.toFixed(2)}\n#define RIPPLE_FALL ${opts.fall.toFixed(3)}\n` +
-      'varying vec3 vWPos;\n' + GLSL_COMMON + s.fragmentShader.replace(
+      (opts.ground?'#define GROUND\n':'') + 'varying vec3 vWPos;\n' + GLSL_COMMON + s.fragmentShader.replace(
       '#include <emissivemap_fragment>', /* glsl */`
       #include <emissivemap_fragment>
       vec3 glow=vec3(0.);
       float wr=wLook(1);
+      #ifdef GROUND
+        wr=0.;                                    // ripples only on trees and leaves
+      #endif
       if(wr>.001){
         float d=length(vec3(vWPos.x, vWPos.y*.55, vWPos.z));
         float w=fract(d*.17-uTime*.4);
@@ -426,8 +485,17 @@ function glowMaterial(params, opts){
       }
       #endif
       float bd=length(vWPos.xz);
-      glow+=pal(bd*.05-uTime*.1)*beatRings(bd,12.,.28)*RIPPLE_GAIN*(.35+.9*wLook(1));
+      float br=beatRings(bd,12.,.28)*RIPPLE_GAIN*(.35+.9*wLook(1));
+      #ifdef GROUND
+        br*=clamp(1.-wLook(1)-wLook(4)-wLook(6),0.,1.);
+      #endif
+      glow+=pal(bd*.05-uTime*.1)*br;
       totalEmissiveRadiance+=glow;`);
+    // the floor stops catching the projectors during Fountain Ripples, Kaleidoscope and Arcade Invasion
+    if(opts.ground) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
+      float keepProj=clamp(1.-wLook(1)-wLook(4)-wLook(6),0.,1.);
+      reflectedLight.directDiffuse*=keepProj; reflectedLight.directSpecular*=keepProj;`);
     if(opts.fade) s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>',
       `#include <dithering_fragment>
       gl_FragColor.a *= 1.-smoothstep(${opts.fade[0].toFixed(1)}, ${opts.fade[1].toFixed(1)}, length(vWPos.xz));`);
@@ -483,7 +551,7 @@ const leafTex = canvasTex(256, 256, (g) => {
 const barkMat = glowMaterial({ color:0xb8b2aa, map:barkTex, bumpMap:barkTex, bumpScale:3, roughness:.9 }, {sap:true, gain:.9, fall:.03});
 const leafMat = glowMaterial({ color:0xffffff, map:leafTex, alphaTest:.45, side:THREE.DoubleSide, roughness:.7 }, {sap:false, leafSap:true, gain:.8, fall:.03});
 // round floor that fades into the night, like the Fountain Court plaza
-const groundMat = glowMaterial({ color:0x2e2d34, roughness:.95, transparent:true, depthWrite:false }, {sap:false, gain:.3, fall:.07, fade:[17, 31]});
+const groundMat = glowMaterial({ color:0x2e2d34, roughness:.95, transparent:true, depthWrite:false }, {sap:false, ground:true, gain:.3, fall:.07, fade:[17, 31]});
 const leafDepth = new THREE.MeshDepthMaterial({ depthPacking:THREE.RGBADepthPacking, map:leafTex, alphaTest:.45 });
 
 /* ---------- procedural trees: curved tapering limbs + leaf-card foliage ---------- */
@@ -672,8 +740,12 @@ function projector(pos, target, angle, intensity, shadowRes=2048){
   return L;
 }
 projector(new THREE.Vector3(0, 17, 30), new THREE.Vector3(0, 7, -5), .6, 10);
-projector(new THREE.Vector3(-26, 14, -26), new THREE.Vector3(0, 7, -4), .55, 6.5, 1024);
-projector(new THREE.Vector3(28, 9, 10), new THREE.Vector3(1, 6, -4), .52, 5, 1024);
+// side projectors fill the crowns from other angles; they dim during Arcade Invasion so the sprites read as one clean image
+const sideProjectors = [
+  projector(new THREE.Vector3(-26, 14, -26), new THREE.Vector3(0, 7, -4), .55, 6.5, 1024),
+  projector(new THREE.Vector3(28, 9, 10), new THREE.Vector3(1, 6, -4), .52, 5, 1024),
+];
+sideProjectors.forEach(L => L.userData.base = L.intensity);
 // nothing that casts shadows moves, so render shadow maps once instead of every frame
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
@@ -977,6 +1049,8 @@ let first = true, perfFrames = 0, perfTime = 0;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .1);
   analyse(dt);
+  const wArcade = (U.uA.value===6 ? 1-U.uMix.value : 0) + (U.uB.value===6 ? U.uMix.value : 0);
+  sideProjectors.forEach(L => L.intensity = L.userData.base * (1 - .88*wArcade));
   // the show breathes with the music: louder passages run a little faster
   const speed = 1 + U.uAudio.value * THREE.MathUtils.clamp((A.level - .45) * .9, -.4, .55);
   U.uTime.value += dt * speed;
