@@ -320,8 +320,8 @@ const U = { uTime:{value:0}, uA:{value:0}, uB:{value:0}, uMix:{value:0},
 const rt = new THREE.WebGLRenderTarget(1024, 1024, { generateMipmaps:false });
 const rtScene = new THREE.Scene();
 const rtCam = new THREE.OrthographicCamera(-1,1,1,-1,0,1);
-rtScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2), new THREE.ShaderMaterial({
-  uniforms: U,
+const projMat = new THREE.ShaderMaterial({
+  uniforms: { ...U, uSeed:{value:0} },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
   fragmentShader: GLSL_COMMON + /* glsl */`
   varying vec2 vUv;
@@ -338,44 +338,49 @@ rtScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2), new THREE.ShaderMateria
     int px=int(q.x*8.), py=int((1.-q.y)*8.);
     return float((spriteRow(id,fr,py)>>(7-px))&1);
   }
+  uniform float uSeed;   // 0 = front projector's fleet, 1 = the side projectors' own fleet
   vec3 arcade(vec2 uv, float t){
-    vec3 col=vec3(0.);
+    float sd=uSeed;
+    t+=sd*7.3;                                                  // side fleet runs out of step with the front one
+    // CRT glow: a dim blue screen with scanlines and a slow rolling band, so lit crowns read as screens
+    float scan=.5+.5*sin(uv.y*6.2832*170.);
+    float roll=.5+.5*sin(uv.y*5.-t*1.1);
+    vec3 col=vec3(.035,.07,.19)*(.65+.35*scan)*(.8+.2*roll);
     float stepT=floor(t*2.2);                                  // retro stepping, ~2 moves a second
     float cyc=mod(stepT,40.);
-    float xo=((cyc<20.?cyc:40.-cyc)/20.-.5)*.16;               // march left / right
-    float yo=-mod(floor(stepT/40.),4.)*.025;                    // drop a notch each full sweep
+    float dir=sd>.5?-1.:1.;
+    float xo=dir*((cyc<20.?cyc:40.-cyc)/20.-.5)*.1;            // march left / right
+    float yo=-mod(floor(stepT/40.),3.)*.02;                     // drop a notch each full sweep
     int fr=int(mod(stepT,2.));
-    vec2 cell=vec2(.06,.05);
-    vec2 org=vec2(.5+xo-4.*cell.x, .70+yo);                    // top-left of an 8 x 6 formation
+    vec2 cell=vec2(.066,.05);
+    vec2 org=vec2(.5+xo-5.5*cell.x, .73+yo);                   // top-left of an 11 x 7 formation
     vec2 g=vec2((uv.x-org.x)/cell.x, (org.y-uv.y)/cell.y);
     vec2 ci=floor(g), f=fract(g);
-    if(ci.x>=0.&&ci.x<8.&&ci.y>=0.&&ci.y<6.){
-      int row=int(ci.y), id=row<2?0:(row<4?1:2);
-      float alive=step(.14,hash(vec3(ci,floor(t*.3))));        // a few drop out and respawn
-      float flash=step(.5,fract(t*6.))*(1.-alive)*step(fract(t*.3),.12);  // brief blink as they go
-      vec3 c=id==0?vec3(1.,.22,.25):(id==1?vec3(1.,.66,.16):vec3(.82,.28,1.));
-      col+=c*sprite(id,fr,vec2((f.x-.1)/.8,(1.-f.y-.08)/.8))*(alive+flash*.6)*.75;
+    if(ci.x>=0.&&ci.x<11.&&ci.y>=0.&&ci.y<7.){
+      int row=int(ci.y);
+      int id=row<2?0:(row<4?1:(row<6?2:1));
+      int ck=int(mod(float(row/2)+sd*2.,4.));                   // row colours, rotated for the side fleet
+      vec3 c=ck==0?vec3(1.,.22,.25):(ck==1?vec3(1.,.66,.16):(ck==2?vec3(.82,.28,1.):vec3(.2,.85,1.)));
+      float alive=step(.14,hash(vec3(ci,floor(t*.3)+sd*13.)));  // a few drop out and respawn
+      float flash=step(.5,fract(t*6.))*(1.-alive)*step(fract(t*.3),.12);
+      col+=c*sprite(id,fr,vec2((f.x-.1)/.8,(1.-f.y-.08)/.8))*(alive+flash*.6)*.62;
     }
     // player ship gliding along the bottom, firing upward
-    float sx=.5+.2*sin(t*.55)+.06*sin(t*1.7);
-    col+=vec3(.3,1.,.55)*sprite(3,0,(uv-vec2(sx-.028,.315))/vec2(.056,.05))*.8;
-    for(int i=0;i<3;i++){
-      float ph=fract(t*.9+float(i)/3.);
+    float sx=.5+.26*sin(t*.55)+.06*sin(t*1.7);
+    col+=vec3(.3,1.,.55)*sprite(3,0,(uv-vec2(sx-.028,.3))/vec2(.056,.05))*.85;
+    for(int i=0;i<4;i++){
+      float ph=fract(t*.9+float(i)/4.);
       float tf=t-ph/.9;                                          // when this shot was fired
-      float x=.5+.2*sin(tf*.55)+.06*sin(tf*1.7), y=.37+ph*.4;
+      float x=.5+.26*sin(tf*.55)+.06*sin(tf*1.7), y=.355+ph*.42;
       col+=vec3(1.)*step(abs(uv.x-x),.0022)*step(abs(uv.y-y),.016)*1.1;
     }
     // zig-zag bombs dropping from the formation
-    for(int i=0;i<3;i++){
-      float k=floor(t*.5+float(i)*.37), ph=fract(t*.5+float(i)*.37);
-      float bx=org.x+(floor(hash(vec3(k,float(i),3.))*8.)+.5)*cell.x, by=org.y-6.*cell.y-ph*.12;
+    for(int i=0;i<4;i++){
+      float k=floor(t*.5+float(i)*.29), ph=fract(t*.5+float(i)*.29);
+      float bx=org.x+(floor(hash(vec3(k,float(i),3.+sd))*11.)+.5)*cell.x, by=org.y-7.*cell.y-ph*.12;
       float zz=step(.5,fract(uv.y*90.))*.004-.002;
       col+=vec3(1.,.95,.7)*step(abs(uv.x-bx-zz),.0025)*step(abs(uv.y-by),.014)*.9;
     }
-    // faint twinkling stars between the sprites
-    vec2 sc=floor(uv*160.);
-    float st=hash(vec3(sc,7.));
-    col+=vec3(.7,.8,1.)*step(.985,st)*(.25+.25*sin(t*3.+st*60.));
     return col;
   }
   vec3 look(int m, vec2 uv, float t){
@@ -436,7 +441,14 @@ rtScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2), new THREE.ShaderMateria
     c*=smoothstep(.72,.32,dd);
     gl_FragColor=vec4(c,1.);
   }`
-})));
+});
+rtScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2), projMat));
+// half-size image for the side projectors: the same looks, except Arcade Invasion flies its own fleet.
+// It is only drawn while Arcade Invasion is on screen.
+const rt2 = new THREE.WebGLRenderTarget(512, 512, { generateMipmaps:false });
+const rt2Scene = new THREE.Scene();
+const projMat2 = projMat.clone(); projMat2.uniforms = { ...U, uSeed:{value:1} };
+rt2Scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2), projMat2));
 
 /* ---------- materials with world-space glow (ripples + sap) ---------- */
 function glowMaterial(params, opts){
@@ -492,6 +504,10 @@ function glowMaterial(params, opts){
       glow+=pal(bd*.05-uTime*.1)*br;
       totalEmissiveRadiance+=glow;`);
     // the floor stops catching the projectors during Fountain Ripples, Kaleidoscope and Arcade Invasion
+    if(opts.leafSap) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
+      if(vWPos.y<.2){ float keepLitter=clamp(1.-wLook(1)-wLook(4)-wLook(6),0.,1.);
+        reflectedLight.directDiffuse*=keepLitter; reflectedLight.directSpecular*=keepLitter; }`);
     if(opts.ground) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>',
       `#include <lights_fragment_end>
       float keepProj=clamp(1.-wLook(1)-wLook(4)-wLook(6),0.,1.);
@@ -740,7 +756,7 @@ function projector(pos, target, angle, intensity, shadowRes=2048){
   return L;
 }
 projector(new THREE.Vector3(0, 17, 30), new THREE.Vector3(0, 7, -5), .6, 10);
-// side projectors fill the crowns from other angles; they dim during Arcade Invasion so the sprites read as one clean image
+// side projectors fill the crowns from other angles; during Arcade Invasion they switch to their own fleet
 const sideProjectors = [
   projector(new THREE.Vector3(-26, 14, -26), new THREE.Vector3(0, 7, -4), .55, 6.5, 1024),
   projector(new THREE.Vector3(28, 9, 10), new THREE.Vector3(1, 6, -4), .52, 5, 1024),
@@ -1050,7 +1066,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .1);
   analyse(dt);
   const wArcade = (U.uA.value===6 ? 1-U.uMix.value : 0) + (U.uB.value===6 ? U.uMix.value : 0);
-  sideProjectors.forEach(L => L.intensity = L.userData.base * (1 - .88*wArcade));
+  sideProjectors.forEach(L => L.intensity = L.userData.base * (1 - .45*wArcade));
   // the show breathes with the music: louder passages run a little faster
   const speed = 1 + U.uAudio.value * THREE.MathUtils.clamp((A.level - .45) * .9, -.4, .55);
   U.uTime.value += dt * speed;
@@ -1068,7 +1084,11 @@ renderer.setAnimationLoop(() => {
   beams.forEach((b,i) => palJS(U.uTime.value*.05 + i*.35, b.material.uniforms.uColor.value));
   updateDock();
   controls.update();
-  renderer.setRenderTarget(rt); renderer.render(rtScene, rtCam); renderer.setRenderTarget(null);
+  renderer.setRenderTarget(rt); renderer.render(rtScene, rtCam);
+  const sideMap = wArcade > .001 ? rt2.texture : rt.texture;
+  if(wArcade > .001){ renderer.setRenderTarget(rt2); renderer.render(rt2Scene, rtCam); }
+  renderer.setRenderTarget(null);
+  sideProjectors.forEach(L => { if(L.map !== sideMap) L.map = sideMap; });
   composer.render();
   // adaptive resolution: step down if the frame rate stays low
   perfFrames++; perfTime += dt;
