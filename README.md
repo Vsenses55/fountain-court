@@ -107,3 +107,5 @@ Repo **Settings → Pages → Build and deployment → Deploy from a branch → 
 ## Adding another show
 
 Add a folder such as `next-show/index.html`, then add a pill for it to the `.series` block in each page. Use `<span>` for the current page and `<a href="…">` for the others.
+
+The menu's hover stretch lives in `menu.js` (repo root), loaded by each page right after the `.series` block: `<script src="../menu.js"></script>`. `STRETCH` and `DAMPING` at the top set how far pills widen and how much they bounce.
